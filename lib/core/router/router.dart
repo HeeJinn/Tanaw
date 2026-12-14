@@ -4,7 +4,11 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:b_risk/core/navigation/app_shell.dart';
 import 'package:b_risk/features/auth/presentation/auth_screen.dart';
 import 'package:b_risk/features/auth/presentation/providers/auth_providers.dart';
+import 'package:b_risk/features/auth/domain/entities/app_user.dart';
+import 'package:b_risk/features/auth/domain/repositories/auth_repository.dart';
 import 'package:b_risk/features/auth/presentation/verify_email_screen.dart';
+import 'package:b_risk/features/verification/presentation/pending_screen.dart';
+import 'package:b_risk/features/verification/presentation/review_screens.dart';
 import 'package:b_risk/features/dashboard/presentation/dashboard_screen.dart';
 import 'package:b_risk/features/map/presentation/map_screen.dart';
 import 'package:b_risk/features/alerts/presentation/alerts_screen.dart';
@@ -21,31 +25,42 @@ final _shellNavigatorAlertsKey = GlobalKey<NavigatorState>(debugLabel: 'alerts')
 final _shellNavigatorReportsKey = GlobalKey<NavigatorState>(debugLabel: 'reports');
 final _shellNavigatorMessagesKey = GlobalKey<NavigatorState>(debugLabel: 'messages');
 
-/// `unknown` while Firebase is still restoring the session.
-enum AuthStatus { unknown, signedOut, unverified, verified }
+/// Where an account is on the way in. `unknown` while Firebase is still
+/// restoring the session or loading the profile.
+enum AuthStatus { unknown, signedOut, unverified, unapproved, approved }
 
-/// Signed-out users only see /login, unverified ones only /verify.
+AuthStatus authStatusOf(AsyncValue<AuthSession?> session, AsyncValue<AppUser?> profile) {
+  if (session.isLoading && !session.hasValue) return AuthStatus.unknown;
+  final s = session.value;
+  if (s == null) return AuthStatus.signedOut;
+  if (!s.emailVerified) return AuthStatus.unverified;
+  // A profile that fails to load still leads to the pending screen, which can resubmit
+  if (profile.hasError) return AuthStatus.unapproved;
+  final user = profile.value;
+  if (user == null) return AuthStatus.unknown;
+  return user.isApproved ? AuthStatus.approved : AuthStatus.unapproved;
+}
+
+const _gates = ['/login', '/verify', '/pending'];
+
+/// Each step of signing up has one screen; only approved accounts get the app.
 String? authRedirect(AuthStatus status, String location) {
+  String? only(String page) => location == page ? null : page;
   return switch (status) {
     AuthStatus.unknown => null,
-    AuthStatus.signedOut => location == '/login' ? null : '/login',
-    AuthStatus.unverified => location == '/verify' ? null : '/verify',
-    AuthStatus.verified => location == '/login' || location == '/verify' ? '/dashboard' : null,
+    AuthStatus.signedOut => only('/login'),
+    AuthStatus.unverified => only('/verify'),
+    AuthStatus.unapproved => only('/pending'),
+    AuthStatus.approved => _gates.contains(location) ? '/dashboard' : null,
   };
 }
 
 @riverpod
 GoRouter goRouter(Ref ref) {
   final status = ValueNotifier(AuthStatus.unknown);
-  ref.listen(
-    authSessionProvider,
-    (_, session) => status.value = switch (session) {
-      AsyncLoading() => AuthStatus.unknown,
-      AsyncData(value: final s?) => s.emailVerified ? AuthStatus.verified : AuthStatus.unverified,
-      _ => AuthStatus.signedOut,
-    },
-    fireImmediately: true,
-  );
+  void update() => status.value = authStatusOf(ref.read(authSessionProvider), ref.read(currentUserProvider));
+  ref.listen(authSessionProvider, (_, _) => update(), fireImmediately: true);
+  ref.listen(currentUserProvider, (_, _) => update(), fireImmediately: true);
   ref.onDispose(status.dispose);
 
   return GoRouter(
@@ -62,6 +77,10 @@ GoRouter goRouter(Ref ref) {
         path: '/verify',
         builder: (context, state) => const VerifyEmailScreen(),
       ),
+      GoRoute(
+        path: '/pending',
+        builder: (context, state) => const PendingScreen(),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
           return AppShell(navigationShell: navigationShell);
@@ -74,6 +93,19 @@ GoRouter goRouter(Ref ref) {
                 path: '/dashboard',
                 name: 'dashboard',
                 builder: (context, state) => const DashboardScreen(),
+                routes: [
+                  // Admins review new sign-ups here
+                  GoRoute(
+                    path: 'residents',
+                    builder: (context, state) => const ReviewListScreen(),
+                    routes: [
+                      GoRoute(
+                        path: ':uid',
+                        builder: (context, state) => ReviewDetailScreen(uid: state.pathParameters['uid']!),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ],
           ),

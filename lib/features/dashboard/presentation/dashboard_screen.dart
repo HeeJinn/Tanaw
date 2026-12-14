@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_new_shapes/material_new_shapes.dart';
+import 'package:b_risk/core/theme/app_theme.dart';
 import 'package:b_risk/core/theme/risk_colors.dart';
+import 'package:b_risk/core/widgets/brand.dart';
 import 'package:b_risk/core/widgets/expressive.dart';
+import 'package:b_risk/features/auth/presentation/providers/auth_providers.dart';
 import 'package:b_risk/features/auth/presentation/widgets/account_button.dart';
 import 'package:b_risk/features/dashboard/domain/entities/dashboard_stats.dart';
 import 'package:b_risk/features/dashboard/presentation/providers/dashboard_providers.dart';
@@ -10,6 +14,7 @@ import 'package:b_risk/features/dashboard/presentation/widgets/stat_card.dart';
 import 'package:b_risk/features/dashboard/presentation/widgets/high_risk_areas_list.dart';
 import 'package:b_risk/features/map/presentation/providers/map_providers.dart';
 import 'package:b_risk/features/map/presentation/widgets/charts/risk_pie_chart.dart';
+import 'package:b_risk/features/verification/presentation/verification_providers.dart';
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
@@ -24,7 +29,10 @@ class DashboardScreen extends ConsumerWidget {
       body: CustomScrollView(
         slivers: [
           const SliverAppBar.large(
-            title: Text('Tanaw'),
+            title: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [LogoBadge(size: 40), SizedBox(width: 12), TanawWordmark(fontSize: 28)],
+            ),
             actions: [AccountButton(), SizedBox(width: 8)],
           ),
           ...stats.when(
@@ -46,10 +54,11 @@ class DashboardScreen extends ConsumerWidget {
                     Padding(
                       padding: const EdgeInsets.only(left: 4, bottom: 16),
                       child: Text(
-                        'Binalonan, Pangasinan · risk overview',
+                        'Climate risk mapping & alerts · Binalonan, Pangasinan',
                         style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                       ),
                     ),
+                    const _AdminReviewCard(),
                     _RiskHeroCard(stats: stats),
                     const SizedBox(height: 12),
                     Row(
@@ -126,6 +135,37 @@ class DashboardScreen extends ConsumerWidget {
   }
 }
 
+/// Admins only: how many sign-ups are waiting for ID review.
+class _AdminReviewCard extends ConsumerWidget {
+  const _AdminReviewCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(isAdminProvider)) return const SizedBox.shrink();
+    final waiting = ref.watch(pendingVerificationsProvider).value?.length ?? 0;
+    final theme = Theme.of(context);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Card.filled(
+        color: waiting > 0 ? theme.colorScheme.tertiaryContainer : theme.colorScheme.surfaceContainer,
+        child: ListTile(
+          contentPadding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+          onTap: () => context.go('/dashboard/residents'),
+          leading: Badge.count(
+            count: waiting,
+            isLabelVisible: waiting > 0,
+            child: const Icon(Icons.how_to_reg_rounded, size: 32),
+          ),
+          title: Text('Verify residents', style: theme.textTheme.titleMedium),
+          subtitle: Text(waiting == 0 ? 'No sign-ups waiting' : '$waiting waiting for ID review'),
+          trailing: const Icon(Icons.chevron_right_rounded),
+        ),
+      ),
+    );
+  }
+}
+
 class _RiskHeroCard extends StatelessWidget {
   final DashboardStats stats;
 
@@ -134,10 +174,12 @@ class _RiskHeroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final onColor = theme.colorScheme.onPrimaryContainer;
-    return Card.filled(
-      color: theme.colorScheme.primaryContainer,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(32)),
+    const onColor = Colors.white;
+    return Container(
+      decoration: BoxDecoration(
+        gradient: Brand.gradient,
+        borderRadius: BorderRadius.circular(32),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
@@ -163,6 +205,7 @@ class _RiskHeroCard extends StatelessWidget {
                   shape: MaterialShapes.cookie9Sided,
                   color: onColor,
                   size: 64,
+                  readable: false,
                 ),
               ],
             ),

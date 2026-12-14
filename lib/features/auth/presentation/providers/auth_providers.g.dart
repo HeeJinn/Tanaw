@@ -89,33 +89,33 @@ final class AuthSessionProvider
 
 String _$authSessionHash() => r'3774753044ceab8cc643267c5091528f2985a313';
 
-/// The uid once signed in with a verified email, else null.
-/// Firestore only serves verified users, so data streams wait for this.
+/// The uid once signed in with a verified email, else null. Enough to read
+/// your own profile and the barangay list (for the ID form).
 
-@ProviderFor(authUid)
-final authUidProvider = AuthUidProvider._();
+@ProviderFor(verifiedUid)
+final verifiedUidProvider = VerifiedUidProvider._();
 
-/// The uid once signed in with a verified email, else null.
-/// Firestore only serves verified users, so data streams wait for this.
+/// The uid once signed in with a verified email, else null. Enough to read
+/// your own profile and the barangay list (for the ID form).
 
-final class AuthUidProvider
+final class VerifiedUidProvider
     extends $FunctionalProvider<String?, String?, String?>
     with $Provider<String?> {
-  /// The uid once signed in with a verified email, else null.
-  /// Firestore only serves verified users, so data streams wait for this.
-  AuthUidProvider._()
+  /// The uid once signed in with a verified email, else null. Enough to read
+  /// your own profile and the barangay list (for the ID form).
+  VerifiedUidProvider._()
     : super(
         from: null,
         argument: null,
         retry: null,
-        name: r'authUidProvider',
+        name: r'verifiedUidProvider',
         isAutoDispose: false,
         dependencies: null,
         $allTransitiveDependencies: null,
       );
 
   @override
-  String debugGetCreateSourceHash() => _$authUidHash();
+  String debugGetCreateSourceHash() => _$verifiedUidHash();
 
   @$internal
   @override
@@ -124,7 +124,7 @@ final class AuthUidProvider
 
   @override
   String? create(Ref ref) {
-    return authUid(ref);
+    return verifiedUid(ref);
   }
 
   /// {@macro riverpod.override_with_value}
@@ -136,7 +136,7 @@ final class AuthUidProvider
   }
 }
 
-String _$authUidHash() => r'5c82c1c52026b67fb57777f1c9944d15df9c125e';
+String _$verifiedUidHash() => r'e85e168b752fcad5804df8b9054aaaec5b33b185';
 
 /// The signed-in user's profile; null while signed out, unverified or loading.
 
@@ -175,7 +175,56 @@ final class CurrentUserProvider
   }
 }
 
-String _$currentUserHash() => r'492b561e52faa0d535f237f596f06c38b6f6bfb2';
+String _$currentUserHash() => r'd163e5309f7c273302991a07d2e7155b3b477c2d';
+
+/// The uid once an admin has approved the account (admins always are).
+/// Firestore only serves alerts, reports and chats to them, so those streams wait for this.
+
+@ProviderFor(authUid)
+final authUidProvider = AuthUidProvider._();
+
+/// The uid once an admin has approved the account (admins always are).
+/// Firestore only serves alerts, reports and chats to them, so those streams wait for this.
+
+final class AuthUidProvider
+    extends $FunctionalProvider<String?, String?, String?>
+    with $Provider<String?> {
+  /// The uid once an admin has approved the account (admins always are).
+  /// Firestore only serves alerts, reports and chats to them, so those streams wait for this.
+  AuthUidProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'authUidProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$authUidHash();
+
+  @$internal
+  @override
+  $ProviderElement<String?> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  String? create(Ref ref) {
+    return authUid(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(String? value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<String?>(value),
+    );
+  }
+}
+
+String _$authUidHash() => r'f4c1a219e7ff3e15b27d232fb5e86abe91b88e67';
 
 @ProviderFor(isAdmin)
 final isAdminProvider = IsAdminProvider._();

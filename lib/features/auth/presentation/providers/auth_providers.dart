@@ -20,10 +20,10 @@ Stream<AuthSession?> authSession(Ref ref) {
   return ref.watch(authRepositoryProvider).watchSession();
 }
 
-/// The uid once signed in with a verified email, else null.
-/// Firestore only serves verified users, so data streams wait for this.
+/// The uid once signed in with a verified email, else null. Enough to read
+/// your own profile and the barangay list (for the ID form).
 @Riverpod(keepAlive: true)
-String? authUid(Ref ref) {
+String? verifiedUid(Ref ref) {
   final session = ref.watch(authSessionProvider).value;
   return session != null && session.emailVerified ? session.uid : null;
 }
@@ -31,9 +31,17 @@ String? authUid(Ref ref) {
 /// The signed-in user's profile; null while signed out, unverified or loading.
 @Riverpod(keepAlive: true)
 Stream<AppUser?> currentUser(Ref ref) {
-  final uid = ref.watch(authUidProvider);
+  final uid = ref.watch(verifiedUidProvider);
   if (uid == null) return Stream.value(null);
   return ref.watch(authRepositoryProvider).watchProfile(uid);
+}
+
+/// The uid once an admin has approved the account (admins always are).
+/// Firestore only serves alerts, reports and chats to them, so those streams wait for this.
+@Riverpod(keepAlive: true)
+String? authUid(Ref ref) {
+  final user = ref.watch(currentUserProvider).value;
+  return user != null && user.isApproved ? user.uid : null;
 }
 
 @riverpod

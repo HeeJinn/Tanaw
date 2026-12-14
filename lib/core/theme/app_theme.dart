@@ -1,9 +1,28 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:b_risk/core/theme/risk_colors.dart';
 
-/// Material 3 styled toward M3 Expressive: vibrant color, Google Sans Flex with
-/// emphasized weights, and the larger expressive corner radii.
+
+/// Colors sampled from the Tanaw logo (assets/logo/logo.jpg).
+class Brand {
+  Brand._();
+
+  static const green = Color(0xFF2D9347); // "TANAW" wordmark
+  static const blue = Color(0xFF007FBC); // water swoosh
+  static const lime = Color(0xFFA7CE27); // land swoosh
+
+  /// The wordmark fades green to blue; hero surfaces use the same sweep.
+  static const gradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [green, blue],
+  );
+
+  static const logo = 'assets/logo/logo.jpg';
+  static const emblem = 'assets/logo/emblem.jpg'; // logo without the wordmark
+}
+
+/// Material 3 styled toward M3 Expressive, seeded from the logo green, with
+/// Google Sans Flex in emphasized weights and the larger expressive radii.
 class AppTheme {
   AppTheme._();
 
@@ -16,7 +35,7 @@ class AppTheme {
     TextTheme Function(TextTheme) font = GoogleFonts.googleSansFlexTextTheme,
   }) {
     final scheme = ColorScheme.fromSeed(
-      seedColor: RiskColors.primary,
+      seedColor: Brand.green,
       brightness: brightness,
       dynamicSchemeVariant: DynamicSchemeVariant.tonalSpot,
     );

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,7 +17,12 @@ import 'package:b_risk/features/alerts/presentation/widgets/alert_card.dart';
 import 'package:b_risk/features/auth/domain/entities/app_user.dart';
 import 'package:b_risk/features/auth/domain/repositories/auth_repository.dart';
 import 'package:b_risk/features/auth/presentation/providers/auth_providers.dart';
+import 'package:b_risk/features/auth/presentation/auth_screen.dart';
 import 'package:b_risk/features/auth/presentation/verify_email_screen.dart';
+import 'package:b_risk/features/verification/domain/verification_repository.dart';
+import 'package:b_risk/features/verification/presentation/pending_screen.dart';
+import 'package:b_risk/features/verification/presentation/review_screens.dart';
+import 'package:b_risk/features/verification/presentation/verification_providers.dart';
 import 'package:b_risk/features/dashboard/presentation/dashboard_screen.dart';
 import 'package:b_risk/features/dashboard/presentation/providers/dashboard_providers.dart';
 import 'package:b_risk/features/map/data/models/barangay_model.dart';
@@ -51,7 +57,24 @@ final seedAlerts = [
     ),
 ];
 
-const ana = AppUser(uid: 'ana', name: 'Ana Cruz', email: 'ana@x.ph', phone: '09171234567');
+final tinyJpeg = base64Decode(
+  '/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAADAAQDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDEooor9dPyQ//Z',
+);
+
+const ana = AppUser(uid: 'ana', name: 'Ana Cruz', email: 'ana@x.ph', phone: '09171234567', status: 'approved');
+const newcomer = AppUser(uid: 'nina', name: 'Nina Santos', email: 'nina@x.ph', phone: '09181234567');
+final pendingNina = AppUser(
+  uid: 'nina',
+  name: 'Nina Santos',
+  email: 'nina@x.ph',
+  phone: '09181234567',
+  birthDate: DateTime(2001, 4, 9),
+  barangay: 'Bued',
+  idType: 'PhilSys National ID',
+  idNumber: '1234-5678-9012',
+  status: 'pending',
+  submittedAt: DateTime.now(),
+);
 const staff = AppUser(uid: 'staff', name: 'MDRRMO Staff', email: 'staff@x.ph', role: 'admin');
 
 class FakeBarangayRepository implements BarangayRepository {
@@ -164,8 +187,31 @@ class FakeChatRepository implements ChatRepository {
   Future<void> send({required String threadUid, required AppUser sender, required String text}) async => sent.add(text);
 }
 
+class FakeVerificationRepository implements VerificationRepository {
+  final submitted = <IdentitySubmission>[];
+  final decisions = <String>[];
+
+  @override
+  Future<void> submit(AppUser user, IdentitySubmission submission) async => submitted.add(submission);
+
+  @override
+  Stream<List<AppUser>> watchPending() => Stream.value([pendingNina]);
+
+  @override
+  Future<({Uint8List? id, Uint8List? selfie})> getPhotos(String uid) async => (id: tinyJpeg, selfie: tinyJpeg);
+
+  @override
+  Future<void> approve({required String uid, required String reviewerUid}) async =>
+      decisions.add('approve $uid by $reviewerUid');
+
+  @override
+  Future<void> reject({required String uid, required String reviewerUid, required String reason}) async =>
+      decisions.add('reject $uid by $reviewerUid: $reason');
+}
+
 void main() {
   late FakeAlertRepository alertRepo;
+  late FakeVerificationRepository verificationRepo;
   late FakeReportRepository reportRepo;
   late FakeChatRepository chatRepo;
   late ProviderContainer container;
@@ -176,12 +222,16 @@ void main() {
         alertRepositoryProvider.overrideWith((ref) => alertRepo),
         reportRepositoryProvider.overrideWith((ref) => reportRepo),
         chatRepositoryProvider.overrideWith((ref) => chatRepo),
+        verificationRepositoryProvider.overrideWith((ref) => verificationRepo),
+        // A tiny real JPEG instead of opening the camera
+        idPhotoPickerProvider.overrideWithValue((_, {selfie = false}) async => tinyJpeg),
       ];
 
   setUp(() {
     alertRepo = FakeAlertRepository();
     reportRepo = FakeReportRepository();
     chatRepo = FakeChatRepository();
+    verificationRepo = FakeVerificationRepository();
     container = ProviderContainer(overrides: overridesFor(ana).cast());
   });
   tearDown(() => container.dispose());
@@ -226,17 +276,47 @@ void main() {
     });
   });
 
-  test('login and a verified email are required everywhere', () {
+  test('each sign-up step has one screen; only approved accounts get the app', () {
     expect(authRedirect(AuthStatus.unknown, '/dashboard'), isNull, reason: 'still restoring the session');
     expect(authRedirect(AuthStatus.signedOut, '/dashboard'), '/login');
-    expect(authRedirect(AuthStatus.signedOut, '/verify'), '/login');
+    expect(authRedirect(AuthStatus.signedOut, '/pending'), '/login');
     expect(authRedirect(AuthStatus.signedOut, '/login'), isNull);
     expect(authRedirect(AuthStatus.unverified, '/dashboard'), '/verify');
-    expect(authRedirect(AuthStatus.unverified, '/login'), '/verify');
     expect(authRedirect(AuthStatus.unverified, '/verify'), isNull);
-    expect(authRedirect(AuthStatus.verified, '/login'), '/dashboard');
-    expect(authRedirect(AuthStatus.verified, '/verify'), '/dashboard');
-    expect(authRedirect(AuthStatus.verified, '/messages/ana'), isNull);
+    expect(authRedirect(AuthStatus.unapproved, '/dashboard'), '/pending');
+    expect(authRedirect(AuthStatus.unapproved, '/reports'), '/pending');
+    expect(authRedirect(AuthStatus.unapproved, '/pending'), isNull);
+    expect(authRedirect(AuthStatus.approved, '/login'), '/dashboard');
+    expect(authRedirect(AuthStatus.approved, '/pending'), '/dashboard');
+    expect(authRedirect(AuthStatus.approved, '/messages/ana'), isNull);
+  });
+
+  test('auth status follows the session and the profile', () {
+    const verified = (uid: 'x', email: 'x@x.ph', emailVerified: true);
+    const unverified = (uid: 'x', email: 'x@x.ph', emailVerified: false);
+    expect(authStatusOf(const AsyncLoading(), const AsyncData(null)), AuthStatus.unknown);
+    expect(authStatusOf(const AsyncData(null), const AsyncData(null)), AuthStatus.signedOut);
+    expect(authStatusOf(const AsyncData(unverified), const AsyncData(null)), AuthStatus.unverified);
+    expect(authStatusOf(const AsyncData(verified), const AsyncData(null)), AuthStatus.unknown, reason: 'profile loading');
+    expect(authStatusOf(const AsyncData(verified), const AsyncData(newcomer)), AuthStatus.unapproved);
+    expect(authStatusOf(const AsyncData(verified), AsyncData(pendingNina)), AuthStatus.unapproved);
+    expect(authStatusOf(const AsyncData(verified), const AsyncData(ana)), AuthStatus.approved);
+    expect(authStatusOf(const AsyncData(verified), const AsyncData(staff)), AuthStatus.approved, reason: 'admins skip review');
+  });
+
+  test('new passwords must be strong', () {
+    expect(passwordProblems('abc'), hasLength(4));
+    expect(passwordProblems('password'), ['an uppercase letter', 'a number', 'a symbol']);
+    expect(passwordProblems('Tanaw2026'), ['a symbol']);
+    expect(passwordProblems('Tanaw#2026'), isEmpty);
+  });
+
+  test('age counts whole years and waits for the birthday', () {
+    final birth = DateTime(2001, 4, 9);
+    expect(AppUser.ageOn(birth, DateTime(2026, 4, 8)), 24);
+    expect(AppUser.ageOn(birth, DateTime(2026, 4, 9)), 25);
+    expect(AppUser.ageOn(DateTime(2004, 2, 29), DateTime(2026, 2, 28)), 21);
+    expect(AppUser.formatDate(DateTime(2001, 4, 9)), '2001-04-09');
   });
 
   test('unverified accounts get no data streams', () async {
@@ -339,7 +419,7 @@ void main() {
 
     testWidgets('dashboard', (tester) async {
       await pumpScreen(tester, const DashboardScreen());
-      expect(find.text('Tanaw'), findsWidgets);
+      expect(find.text('TANAW'), findsWidgets);
       expect(find.text('Overall risk score'), findsOneWidget);
       expect(find.text('Barangays'), findsOneWidget);
       expect(find.byTooltip('Account'), findsOneWidget);
@@ -417,6 +497,111 @@ void main() {
       await tester.pump();
       await tester.pump(); // snackbar shows after the async check returns
       expect(find.textContaining('Not verified yet'), findsOneWidget);
+    });
+
+    testWidgets('a new resident submits their ID for review', (tester) async {
+      tester.view.physicalSize = const Size(1080, 4000);
+      tester.view.devicePixelRatio = 2.625;
+      addTearDown(tester.view.reset);
+      await pumpScreen(tester, const PendingScreen(), user: newcomer);
+      expect(find.text('Verify your identity'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Submit for review'));
+      await tester.tap(find.text('Submit for review'));
+      await tester.pump();
+      expect(find.text('Pick your birthdate'), findsOneWidget);
+      expect(find.text('Add a photo of your ID'), findsOneWidget);
+      expect(find.text('Add a selfie holding your ID'), findsOneWidget);
+      expect(find.text('You need to agree before submitting'), findsOneWidget);
+      expect(verificationRepo.submitted, isEmpty);
+
+      await tester.ensureVisible(find.text('Tap to choose'));
+      await tester.tap(find.text('Tap to choose'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Barangay where you live'));
+      await tester.tap(find.text('Barangay where you live'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bued').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('ID type'));
+      await tester.tap(find.text('ID type'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('PhilSys National ID').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextFormField, 'ID number'), '1234-5678-9012');
+      await tester.ensureVisible(find.text('Take photo'));
+      await tester.tap(find.text('Take photo'));
+      await tester.pump();
+      await tester.ensureVisible(find.text('Take selfie'));
+      await tester.tap(find.text('Take selfie'));
+      await tester.pump();
+      await tester.ensureVisible(find.text('I agree to the privacy notice'));
+      await tester.tap(find.text('I agree to the privacy notice'));
+      await tester.pump();
+      await tester.ensureVisible(find.text('Submit for review'));
+      await tester.tap(find.text('Submit for review'));
+      await tester.pump();
+
+      final s = verificationRepo.submitted.single;
+      expect(s.name, 'Nina Santos');
+      expect(s.barangay, 'Bued');
+      expect(s.idType, 'PhilSys National ID');
+      expect(s.idNumber, '1234-5678-9012');
+      expect(s.idPhoto, isNotEmpty);
+      expect(s.selfie, isNotEmpty);
+    });
+
+    testWidgets('a pending resident waits; a rejected one sees why', (tester) async {
+      await pumpScreen(tester, const PendingScreen(), user: pendingNina);
+      expect(find.text("We're checking your ID"), findsOneWidget);
+
+      final rejected = AppUser(uid: 'nina', name: 'Nina Santos', email: 'nina@x.ph', status: 'rejected', statusNote: 'Photo is blurry');
+      await pumpScreen(tester, const PendingScreen(), user: rejected);
+      expect(find.textContaining('Photo is blurry'), findsOneWidget);
+      expect(find.text('Submit for review'), findsOneWidget);
+
+      // A stored ID type the dropdown doesn't offer must not crash the form
+      final odd = AppUser(uid: 'nina', name: 'Nina Santos', email: 'nina@x.ph', status: 'rejected', idType: 'Library card');
+      await pumpScreen(tester, const PendingScreen(), user: odd);
+      expect(tester.takeException(), isNull);
+      expect(find.text('ID type'), findsOneWidget);
+    });
+
+    testWidgets('an admin approves a sign-up', (tester) async {
+      await pumpScreen(tester, const ReviewDetailScreen(uid: 'nina'), user: staff);
+      await tester.pump(); // the photos load after the pending list
+      expect(find.text('Nina Santos'), findsWidgets);
+      expect(find.textContaining('2001-04-09'), findsOneWidget);
+      expect(find.textContaining('1234-5678-9012'), findsOneWidget);
+      expect(find.text('Selfie with ID'), findsOneWidget);
+
+      await tester.tap(find.text('Approve'));
+      await tester.pump();
+      expect(verificationRepo.decisions, ['approve nina by staff']);
+    });
+
+    testWidgets('an admin can cancel a rejection, then reject with a reason', (tester) async {
+      await pumpScreen(tester, const ReviewDetailScreen(uid: 'nina'), user: staff);
+      await tester.pump();
+
+      await tester.tap(find.text('Reject'));
+      await tester.pumpAndSettle();
+      expect(find.text('Reject this sign-up?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Reject this sign-up?'), findsNothing);
+      expect(verificationRepo.decisions, isEmpty);
+
+      await tester.tap(find.text('Reject'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Photo is blurry');
+      await tester.tap(find.widgetWithText(FilledButton, 'Reject'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(verificationRepo.decisions, ['reject nina by staff: Photo is blurry']);
     });
 
     testWidgets('an admin sees the inbox', (tester) async {

@@ -10,12 +10,16 @@ class ShapeIcon extends StatelessWidget {
   final Color color;
   final double size;
 
+  /// Set false when [color] is already chosen for its background (e.g. white on a gradient).
+  final bool readable;
+
   const ShapeIcon({
     super.key,
     required this.icon,
     required this.shape,
     required this.color,
     this.size = 48,
+    this.readable = true,
   });
 
   @override
@@ -26,7 +30,7 @@ class ShapeIcon extends StatelessWidget {
         painter: _ShapePainter(shape.normalized().toPath(), color.withValues(alpha: 0.18)),
         child: Icon(
           icon,
-          color: RiskColors.readable(color, Theme.of(context).brightness),
+          color: readable ? RiskColors.readable(color, Theme.of(context).brightness) : color,
           size: size * 0.46,
         ),
       ),

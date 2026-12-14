@@ -27,16 +27,26 @@ Android reads its Firebase config from `android/app/google-services.json`
 |-------------|--------|
 | `barangays` | `name`, `lat`, `lng`, `riskLevel` (High/Medium/Low), `temperature`, `population`, `floodRisk`, `heatRisk` (0–1), `historicalTemperatures` (6 monthly averages, oldest first, last = current month) |
 | `alerts`    | `title`, `description`, `severity` (High/Medium/Low), `type` (flood/heat), `barangayName` (must match a barangay), `timestamp` |
-| `users/{uid}` | `uid`, `name`, `email`, `phone`, `createdAt`, optional `role` |
+| `users/{uid}` | `uid`, `name`, `email`, `phone`, `createdAt`, optional `role`; identity: `birthDate` (YYYY-MM-DD), `barangay`, `idType`, `idNumber`, `status` (pending/approved/rejected), `statusNote`, `submittedAt`, `reviewedBy`, `reviewedAt` |
+| `idPhotos/{uid}` | `image` (JPEG bytes, max 900 KB), `contentType`, `uploadedAt`. Deleted when an admin decides |
 | `reports`   | `reporterUid`, `reporterName`, `reporterPhone`, `type` (flood/heat), `barangayName`, `details`, `status` (pending/reviewing/resolved), `createdAt` |
 | `chats/{residentUid}` | `userName`, `userPhone`, `lastMessage`, `updatedAt`; messages in `chats/{residentUid}/messages` (`text`, `senderUid`, `fromAdmin`, `createdAt`) |
 
 Staff add barangays and alerts in the Firebase console, which isn't bound by
 the rules. Read/unread state for alerts is stored on each phone.
 
+### Sign-up and verification
+
+1. **Create account**: full name, mobile, email, a strong password (8+ characters with upper and lower case, a number and a symbol) and consent to the privacy notice (Data Privacy Act, RA 10173).
+2. **Verify email**: click the emailed link.
+3. **Verify identity**: birthdate, barangay, ID type and number, and a photo of the ID.
+4. **Admin review**: an admin compares the details with the ID photo and approves or rejects it with a reason. The ID photo is deleted either way.
+
+Until approved, an account can only see its own profile and the barangay list; Firestore refuses everything else.
+
 ### Admins
 
-An admin sees every report (and sets its status), gets an inbox of all
+An admin reviews new sign-ups (Overview, then Verify residents), sees every report (and sets its status), gets an inbox of all
 resident conversations, and can call residents. To make someone an admin, have
 them register in the app, then in the Firebase console open `users/{their uid}`
 and add the string field `role` = `admin`. The rules stop anyone from setting
@@ -44,8 +54,10 @@ that field from the app.
 
 ### Security rules
 
-`firestore.rules`: signed-in users read barangays and alerts; residents only
-see their own profile, reports and conversation; only admins change report
+`firestore.rules`: verified accounts read barangays; only approved accounts
+(and admins) read alerts, reports and chats; residents only see their own
+profile, ID photo, reports and conversation; nobody can approve themselves or
+change their verified name; only admins decide sign-ups and change report
 status. Check them on the emulator before deploying (needs Java 21 for the
 current Firebase CLI, or firebase-tools v13 with Java 17):
 

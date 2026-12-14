@@ -142,7 +142,7 @@ final class BarangaysProvider
   }
 }
 
-String _$barangaysHash() => r'dfc3f22e2025a05ede9691ac4703ea53b9f6456f';
+String _$barangaysHash() => r'926494a88de535aae4932b8c5565219fb1c8417c';
 
 @ProviderFor(SelectedBarangay)
 final selectedBarangayProvider = SelectedBarangayProvider._();

@@ -2,6 +2,10 @@ rules_version = '2';
 
 // Staff edit barangays/alerts and make admins in the Firebase console, which
 // is not bound by these rules. tool/rules_test.mjs checks them on the emulator.
+//
+// An account moves: signed up -> email verified -> ID submitted ("pending")
+// -> approved by an admin. Only approved accounts and admins see alerts,
+// reports and chats.
 service cloud.firestore {
   match /databases/{database}/documents {
     // Accounts must click the emailed verification link before reading anything.
@@ -9,39 +13,107 @@ service cloud.firestore {
       return request.auth != null && request.auth.token.email_verified == true;
     }
 
+    function myProfile() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
     function isAdmin() {
-      let profile = /databases/$(database)/documents/users/$(request.auth.uid);
-      return signedIn() && exists(profile) && get(profile).data.get('role', '') == 'admin';
+      return signedIn() && exists(myProfile()) && get(myProfile()).data.get('role', '') == 'admin';
+    }
+
+    function approved() {
+      return signedIn() && exists(myProfile())
+        && (get(myProfile()).data.get('status', '') == 'approved' || get(myProfile()).data.get('role', '') == 'admin');
     }
 
     function text(value, max) {
       return value is string && value.size() > 0 && value.size() <= max;
     }
 
+    // A submitted identity, as it must look after the write.
+    function validIdentity(d) {
+      return text(d.name, 100)
+        && text(d.phone, 20)
+        && d.birthDate is string && d.birthDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && text(d.barangay, 100)
+        && text(d.idType, 60)
+        && d.idNumber is string && d.idNumber.size() >= 4 && d.idNumber.size() <= 40
+        && d.status == 'pending'
+        && d.submittedAt == request.time;
+    }
+
+    // Verified-but-unapproved users need the list for the ID form.
     match /barangays/{id} {
       allow read: if signedIn();
     }
 
     match /alerts/{id} {
-      allow read: if signedIn();
+      allow read: if approved();
     }
 
-    // Nobody can give themselves a role.
+    // Nobody can give themselves a role or approve themselves.
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
-      // Not signedIn(): the profile is written at sign-up, before verification
+
+      // At sign-up (before the email is verified): only the basic profile.
+      // Old accounts without a profile may instead create it with their identity.
       allow create: if request.auth != null && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['uid', 'name', 'email', 'phone', 'createdAt'])
         && request.resource.data.uid == uid
-        && text(request.resource.data.name, 100)
-        && text(request.resource.data.phone, 20);
+        && (
+          (request.resource.data.keys().hasOnly(['uid', 'name', 'email', 'phone', 'createdAt'])
+            && text(request.resource.data.name, 100)
+            && text(request.resource.data.phone, 20))
+          || (signedIn()
+            && request.resource.data.keys().hasOnly(['uid', 'name', 'email', 'phone', 'createdAt', 'birthDate',
+                                                     'barangay', 'idType', 'idNumber', 'status', 'submittedAt'])
+            && validIdentity(request.resource.data))
+        );
+
+      // Submit or resubmit the identity while not yet approved.
       allow update: if signedIn() && request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone']);
+        && resource.data.get('status', '') != 'approved'
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['name', 'phone', 'birthDate', 'barangay', 'idType', 'idNumber', 'status', 'submittedAt'])
+        && validIdentity(request.resource.data);
+
+      // Once approved, the verified name and ID are locked; only the phone may change.
+      allow update: if signedIn() && request.auth.uid == uid
+        && resource.data.get('status', '') == 'approved'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['phone'])
+        && text(request.resource.data.phone, 20);
+
+      // Admins approve or reject, signing the decision with their uid.
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'statusNote', 'reviewedBy', 'reviewedAt'])
+        && request.resource.data.status in ['approved', 'rejected']
+        && request.resource.data.statusNote is string && request.resource.data.statusNote.size() <= 300
+        && request.resource.data.reviewedBy == request.auth.uid
+        && request.resource.data.reviewedAt == request.time;
+    }
+
+    // Government ID photo plus a selfie holding it: only the owner and admins
+    // see them, and they are deleted when an admin decides. Each is capped at
+    // 450 KB so both fit in one 1 MiB doc.
+    match /idPhotos/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && !(exists(/databases/$(database)/documents/users/$(uid))
+             && get(/databases/$(database)/documents/users/$(uid)).data.get('status', '') == 'approved')
+        && request.resource.data.keys().hasOnly(['image', 'selfie', 'contentType', 'uploadedAt'])
+        && request.resource.data.image is bytes
+        && request.resource.data.image.size() <= 460800
+        && request.resource.data.selfie is bytes
+        && request.resource.data.selfie.size() <= 460800
+        && request.resource.data.contentType == 'image/jpeg'
+        && request.resource.data.uploadedAt == request.time;
+      // The owner may withdraw their photo at any time
+      allow delete: if isAdmin() || (signedIn() && request.auth.uid == uid);
     }
 
     match /reports/{id} {
-      allow read: if signedIn() && (resource.data.reporterUid == request.auth.uid || isAdmin());
-      allow create: if signedIn()
+      allow read: if approved() && (resource.data.reporterUid == request.auth.uid || isAdmin());
+      allow create: if approved()
         && request.resource.data.keys().hasOnly(['reporterUid', 'reporterName', 'reporterPhone', 'type',
                                                  'barangayName', 'details', 'status', 'createdAt'])
         && request.resource.data.reporterUid == request.auth.uid
@@ -59,15 +131,15 @@ service cloud.firestore {
 
     // One conversation per resident, between them and the admins.
     match /chats/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
-      allow create, update: if signedIn() && (request.auth.uid == uid || isAdmin())
+      allow read: if approved() && (request.auth.uid == uid || isAdmin());
+      allow create, update: if approved() && (request.auth.uid == uid || isAdmin())
         && request.resource.data.keys().hasOnly(['userName', 'userPhone', 'lastMessage', 'updatedAt'])
         && text(request.resource.data.lastMessage, 1000)
         && request.resource.data.updatedAt == request.time;
 
       match /messages/{id} {
-        allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
-        allow create: if signedIn() && (request.auth.uid == uid || isAdmin())
+        allow read: if approved() && (request.auth.uid == uid || isAdmin());
+        allow create: if approved() && (request.auth.uid == uid || isAdmin())
           && request.resource.data.keys().hasOnly(['text', 'senderUid', 'fromAdmin', 'createdAt'])
           && request.resource.data.senderUid == request.auth.uid
           && request.resource.data.fromAdmin == isAdmin()

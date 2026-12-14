@@ -21,8 +21,8 @@ BarangayRepository barangayRepository(Ref ref) {
 
 @riverpod
 Stream<List<Barangay>> barangays(Ref ref) {
-  // Firestore only lets signed-in users read
-  if (ref.watch(authUidProvider) == null) return const Stream.empty();
+  // Verified (not yet approved) users may read these too: the ID form lists barangays
+  if (ref.watch(verifiedUidProvider) == null) return const Stream.empty();
   final repository = ref.watch(barangayRepositoryProvider);
   return repository.watchBarangays();
 }

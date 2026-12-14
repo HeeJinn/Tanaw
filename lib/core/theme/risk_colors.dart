@@ -11,11 +11,11 @@ class RiskColors {
   static const Color medium = Color(0xFFF59E0B);
   static const Color low = Color(0xFF10B981);
 
-  /// Seed for the app's ColorScheme.
-  static const Color primary = Color(0xFF4F46E5);
+  /// Fallback for unknown levels or types: the logo green.
+  static const Color primary = Color(0xFF2D9347);
 
   // ── Hazard Colors ──────────────────────────────────────────────────
-  static const Color flood = Color(0xFF3B82F6);
+  static const Color flood = Color(0xFF007FBC); // the logo's water blue
   static const Color heat = Color(0xFFF97316);
   static const Color chartLine = Color(0xFF06B6D4);
 
