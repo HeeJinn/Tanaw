@@ -1,6 +1,7 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:b_risk/core/push.dart';
 import 'package:b_risk/core/router/router.dart';
 import 'package:b_risk/core/theme/app_theme.dart';
 
@@ -22,6 +23,7 @@ class MyApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(goRouterProvider);
+    ref.watch(pushSubscriptionProvider); // keeps alert topics in step with who is signed in
 
     return MaterialApp.router(
       title: 'Tanaw',

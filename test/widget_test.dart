@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:b_risk/core/push.dart';
 import 'package:b_risk/core/router/router.dart';
 import 'package:b_risk/core/theme/app_theme.dart';
 import 'package:b_risk/features/alerts/domain/entities/alert.dart';
@@ -302,6 +303,18 @@ void main() {
     expect(authStatusOf(const AsyncData(verified), AsyncData(pendingNina)), AuthStatus.unapproved);
     expect(authStatusOf(const AsyncData(verified), const AsyncData(ana)), AuthStatus.approved);
     expect(authStatusOf(const AsyncData(verified), const AsyncData(staff)), AuthStatus.approved, reason: 'admins skip review');
+  });
+
+  test('push topics are valid FCM names for every barangay', () {
+    expect(PushTopics.forBarangay('Sto. Niño'), 'barangay-sto-nino');
+    expect(PushTopics.forBarangay('San Felipe Central'), 'barangay-san-felipe-central');
+    final topics = seedBarangays.map((b) => PushTopics.forBarangay(b.name)).toSet();
+    expect(topics, hasLength(24), reason: 'no two barangays may share a topic');
+    for (final topic in topics) {
+      expect(topic, matches(RegExp(r'^[a-zA-Z0-9-_.~%]{1,900}$')));
+    }
+    expect(PushTopics.forUser(ana), ['alerts'], reason: 'no barangay on file');
+    expect(PushTopics.forUser(pendingNina), ['alerts', 'barangay-bued']);
   });
 
   test('new passwords must be strong', () {

@@ -52,6 +52,16 @@ them register in the app, then in the Firebase console open `users/{their uid}`
 and add the string field `role` = `admin`. The rules stop anyone from setting
 that field from the app.
 
+### Push notifications
+
+Approved accounts are subscribed to the topic `alerts` and to their barangay's
+topic. After adding an alert in Firestore, send the push from the Firebase
+console: **Messaging → New campaign → Notifications**, write the title and text,
+then under **Target** pick **Topic** and enter `alerts` (everyone) or one
+barangay's topic. Tapping the notification opens the Alerts tab.
+
+Barangay topics: `barangay-balangobong`, `barangay-bued`, `barangay-bugayong`, `barangay-camangaan`, `barangay-canarvacanan`, `barangay-capas`, `barangay-cili`, `barangay-dumayat`, `barangay-linmansangan`, `barangay-mangcasuy`, `barangay-moreno`, `barangay-pasileng-norte`, `barangay-pasileng-sur`, `barangay-poblacion`, `barangay-san-felipe-central`, `barangay-san-felipe-sur`, `barangay-san-pablo`, `barangay-santa-catalina`, `barangay-santa-maria-norte`, `barangay-santiago`, `barangay-sto-nino`, `barangay-sumabnit`, `barangay-tabuyoc`, `barangay-vacante`.
+
 ### Security rules
 
 `firestore.rules`: verified accounts read barangays; only approved accounts
